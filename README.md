@@ -1,120 +1,159 @@
-# 💳 Credit Risk Prediction using Machine Learning
+# Credit Risk Modeling
 
-## 📌 Project Overview
-
-Credit risk analysis is an important task for financial institutions to determine whether a borrower is likely to **repay a loan or default**.
-
-This project builds a **machine learning model that predicts the credit risk of loan applicants** based on financial and demographic attributes. The objective is to assist lenders in making **data-driven decisions** and reduce the probability of loan defaults.
+An end-to-end credit risk assessment project and **Streamlit** web application that predicts a borrower's **probability of default**, computes a **credit score (300–900)**, and assigns a **risk rating** using a tuned **XGBoost** classifier.
 
 ---
 
-## 📂 Project Structure
+## Overview
 
+Financial institutions rely on credit risk models to assess whether a loan applicant is likely to repay or default. This project covers:
+
+1. **Data Exploration & Cleaning** — Combining bureau, customer, and loan datasets (`50,000` records, `32` merged features) and cleaning missing values, inconsistencies, and outliers (resulting in `49,424` cleaned records).
+2. **Model Training & Tuning** — Addressing class imbalance (~10% defaults vs. ~90% non-defaults) with under-sampling and SMOTE over-sampling, comparing Logistic Regression, Random Forest, and XGBoost, and tuning hyperparameters with **Optuna**.
+3. **Model Explainability** — Interpreting global and local predictions with **SHAP** and **LIME** (documented in the evaluation report).
+4. **Interactive Web App** — Serving real-time default probability, credit score, and risk rating predictions through **Streamlit**.
+
+---
+
+## Project Structure
+
+```text
+Credit-risk-model/
+├── main.py                                          # Streamlit web application
+├── utils.py                                         # Model loader, preprocessing & scoring utilities
+├── Lauki Finance.JPG                                # Sidebar logo image
+├── requirements.txt                                 # Python dependencies
+├── model/
+│   ├── model_data.pkl                               # Serialized dict (XGBClassifier, StandardScaler, feature lists)
+│   └── tuned_hyperparameters.txt                    # Optuna-tuned XGBoost hyperparameters
+├── notebooks/
+│   ├── Data_Exploration_and_Familiarization.ipynb   # Initial loading, merging & categorical exploration
+│   ├── Data_Cleaning_and_Exploratory_Data_Analysis_(EDA).ipynb  # Cleaning, outlier handling & EDA
+│   └── Feature_Engineering_and_Model_Building.ipynb # Placeholder (currently empty)
+├── project summary/
+│   ├── Model Evaluation and Selection Report.pdf    # Detailed evaluation, SHAP/LIME & decile analysis
+│   └── Credit Risk Modeling.pptx                    # Project summary presentation
+├── LICENSE                                          # MIT License
+└── README.md
 ```
-Credit-risk-model
-│
-├── dataset.csv          # Dataset used for training the model
-├── model.pkl            # Trained machine learning model
-├── app.py               # Flask web application
-├── train_model.py       # Script for training the ML model
-├── requirements.txt     # Python dependencies
-└── README.md            # Project documentation
-```
 
 ---
 
-## ⚙️ Technologies Used
+## Model Summary
 
-* Python
-* Pandas
-* NumPy
-* Scikit-learn
-* Flask
-* Joblib
+### Selected Model
+**XGBoost (`XGBClassifier`)** trained with **random under-sampling** and tuned with **Optuna**.
 
-These tools are commonly used for **data preprocessing, model training, and deployment in machine learning projects**.
+### Tuned Hyperparameters (`model/tuned_hyperparameters.txt`)
 
----
+| Parameter | Value |
+| --- | --- |
+| `eta` | `0.03962` |
+| `max_depth` | `3` |
+| `subsample` | `0.62724` |
+| `colsample_bytree` | `0.71369` |
+| `n_estimators` | `388` |
 
-## 📊 Machine Learning Workflow
+### Evaluation Comparison (from `Model Evaluation and Selection Report.pdf`)
 
-The project follows a typical machine learning pipeline:
+| Model | KS Statistic (%) | AUC | Gini Coefficient |
+| --- | :---: | :---: | :---: |
+| **XGBoost (Under-Sampling, Optuna)** — *Selected* | **86.87** | **0.9863** | **0.9726** |
+| XGBoost (Under-Sampling, Best) | 86.67 | 0.9857 | 0.9715 |
+| Logistic Regression (Under-Sampling, Best) | 86.25 | 0.9833 | 0.9666 |
+| Logistic Regression (Over-Sampling, Best) | 86.25 | 0.9833 | 0.9665 |
+| Logistic Regression (Optuna, Under-Sampling) | 86.25 | 0.9833 | 0.9666 |
+| XGBoost (Under-Sampling, Standard) | 86.25 | 0.9824 | 0.9648 |
+| Logistic Regression (Over-Sampling, Standard) | 86.25 | 0.9833 | 0.9665 |
+| Logistic Regression (Under-Sampling, Standard) | 86.25 | 0.9832 | 0.9664 |
 
-1. Data collection
-2. Data preprocessing
-3. Feature selection
-4. Train-test split
-5. Model training
-6. Model evaluation
-7. Model serialization using Joblib
-8. Deployment through a Flask web application
-
----
-
-## 📈 Model Objective
-
-The model predicts whether a borrower is:
-
-* **Low Risk (0)** – likely to repay the loan
-* **High Risk (1)** – likely to default
-
-Credit risk models help financial institutions **reduce financial losses and improve loan approval decisions**.
+**Top Risk Drivers (SHAP Analysis):**
+1. `credit_utilization_ratio`
+2. `dmtlm` (delinquency months to loan months ratio)
+3. `lti` (loan-to-income ratio)
 
 ---
 
-## 🚀 How to Run the Project
+## Features & Credit Scoring
 
-### Clone the repository
+The serialized `model/model_data.pkl` artifact bundles the trained `XGBClassifier`, a `StandardScaler`, the scaled columns, and the exact feature ordering expected at inference.
+
+**Model Input Features (15):**
+- **Scaled numerical (9):** `age`, `avg_dpd_per_dm`, `credit_utilization_ratio`, `dmtlm`, `income`, `loan_amount`, `lti` (`loan_amount / income`), `total_loan_months`, `loan_tenure_months`
+- **One-hot encoded categorical (6):** `loan_purpose_Education`, `loan_purpose_Home`, `loan_purpose_Personal` *(reference: `Auto`)*, `loan_type_Unsecured` *(reference: `Secured`)*, `residence_type_Owned`, `residence_type_Rented` *(reference: `Mortgage`)*
+
+**Credit Score Formula (`utils.py`):**
+
+$$\text{Credit Score} = 300 + (1 - P(\text{default})) \times 600$$
+
+| Score Range | Rating | App Risk Assessment |
+| :---: | --- | --- |
+| 300 – 499 | **Poor** | High-risk profile |
+| 500 – 649 | **Average** | High-risk profile |
+| 650 – 749 | **Good** | Low-risk profile |
+| 750 – 900 | **Excellent** | Low-risk profile |
+
+---
+
+## Tech Stack
+
+- **Language:** Python
+- **Web App:** Streamlit
+- **Data Processing:** NumPy, Pandas
+- **Modeling & Preprocessing:** Scikit-learn, XGBoost, SciPy, Joblib
+- **Optimization & Explainability (in report):** Optuna, SHAP, LIME, SMOTE
+
+---
+
+## Getting Started
+
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/RakeshChandra2127/Credit-risk-model.git
-```
-
-### Navigate to the project directory
-
-```bash
 cd Credit-risk-model
 ```
 
-### Install dependencies
+### 2. Install dependencies
 
 ```bash
 pip install -r requirements.txt
+pip install streamlit pandas
 ```
 
-### Run the application
+> **Note:** `streamlit` and `pandas` are imported by `main.py` and `utils.py` but are not currently listed in `requirements.txt`. Also note that the bundled `StandardScaler` in `model/model_data.pkl` was serialized with `scikit-learn 1.5.2`.
+
+### 3. Run the Streamlit app
 
 ```bash
-python app.py
+streamlit run main.py
 ```
 
-Then open the following URL in your browser:
+The app will open in your browser (default: `http://localhost:8501`).
 
-```
-http://127.0.0.1:5000
-```
+### 4. Using the App
+
+1. Enter **Customer Details** (`Age`, `Income (Annual)`, `Loan Amount`). The **Loan-to-Income Ratio (LTI)** updates automatically.
+2. Adjust **Loan Details** (`Loan Tenure`, `Avg DPD`, `DMTLM`), **Credit Utilization (%)**, **Total Loan Months**, and **Loan Purpose**.
+3. Select **Loan Type** and **Residence Type**.
+4. Click **Calculate Risk** to view the predicted default probability, credit score, and rating.
 
 ---
 
-## 📊 Future Improvements
+## Future Improvements
 
-Possible improvements for this project:
-
-* Hyperparameter tuning
-* Testing additional models (Random Forest, XGBoost, Gradient Boosting)
-* Adding model explainability tools (SHAP / LIME)
-* Deploying the model on cloud platforms
-
----
-
-## 👨‍💻 Author
-
-**Rakesh Chandra Behera**
-
-GitHub:
-https://github.com/RakeshChandra2127
+- Add monitoring and periodic retraining pipelines to handle data drift
+- Stress-test the model on newer data and evaluate hybrid sampling strategies
+- Include macroeconomic indicators as additional features
+- Populate `Feature_Engineering_and_Model_Building.ipynb` with the full training pipeline
+- Surface live SHAP/LIME explanations directly inside the Streamlit UI
 
 ---
 
-⭐ If you found this project useful, consider giving it a **star** on GitHub.
-```
+## License
+
+This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details.
+
+## Author
+
+**Rakesh Chandra Behera** — [@RakeshChandra2127](https://github.com/RakeshChandra2127)
